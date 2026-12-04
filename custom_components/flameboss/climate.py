@@ -60,10 +60,6 @@ class FlameBossPitController(FlameBossEntity, ClimateEntity):
     def min_temp(self):
         return 100.0
 
-    @property
-    def temperature_unit(self):
-        return UnitOfTemperature.FAHRENHEIT
-
     _attr_has_entity_name = True
     _attr_name = "Pit Controller"
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
