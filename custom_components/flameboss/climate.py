@@ -64,7 +64,7 @@ class FlameBossPitController(FlameBossEntity, ClimateEntity):
     _attr_name = "Pit Controller"
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
-    _attr_temperature_unit = UnitOfTemperature.FAHRENHEIT
+    _attr_native_temperature_unit = UnitOfTemperature.FAHRENHEIT
 
     def __init__(self, coordinator: FlameBossCoordinator, entry: ConfigEntry, device_id: int) -> None:
         super().__init__(coordinator, entry, device_id)
@@ -81,12 +81,12 @@ class FlameBossPitController(FlameBossEntity, ClimateEntity):
         # Pit controller behaves like a heater: HEAT when online, OFF when offline
         return HVACMode.HEAT if self.available else HVACMode.OFF
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         dev = (self.coordinator.data or {}).get(str(self._device_id), {})
         return dev.get("pit_temp")
 
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         dev = (self.coordinator.data or {}).get(str(self._device_id), {})
         return dev.get("set_temp_f")
 
