@@ -56,8 +56,8 @@ rules:
   parallel-updates:
     status: todo
   reauthentication-flow:
-    status: exempt
-    comment: "The local MQTT broker is used without credentials."
+    status: todo
+    comment: "Broker login is optional; it can be changed with the reconfigure flow."
   test-coverage:
     status: todo
   # Gold
@@ -98,7 +98,7 @@ rules:
   icon-translations:
     status: todo
   reconfiguration-flow:
-    status: todo
+    status: done
   repair-issues:
     status: todo
   stale-devices:

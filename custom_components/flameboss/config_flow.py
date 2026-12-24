@@ -7,12 +7,15 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 
 from .api import async_test_connection
 from .const import (
     CONF_DEVICE_IDS,
     CONF_MQTT_HOST,
+    CONF_MQTT_PASSWORD,
     CONF_MQTT_PORT,
+    CONF_MQTT_USERNAME,
     DEFAULT_MQTT_HOST,
     DEFAULT_MQTT_PORT,
     DOMAIN,
@@ -32,6 +35,27 @@ def _parse_device_ids(raw: str) -> list[int]:
     return sorted(set(ids))
 
 
+# CONNACK codes for bad or missing credentials (MQTT 3.1.1 and 5).
+_AUTH_RETURN_CODES = {4, 5, 134, 135}
+
+_PASSWORD_SELECTOR = selector.TextSelector(
+    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+)
+
+
+async def _async_broker_error(host: str, port: int, username: str, password: str) -> str | None:
+    """Try the broker and return a form error key, or None when it works."""
+    try:
+        await async_test_connection(host, port, username, password)
+    except (aiomqtt.MqttError, TimeoutError, OSError) as err:
+        _LOGGER.debug("Cannot connect to MQTT broker %s:%s: %s", host, port, err)
+        rc = getattr(err, "rc", None)
+        if getattr(rc, "value", rc) in _AUTH_RETURN_CODES:
+            return "invalid_auth"
+        return "cannot_connect"
+    return None
+
+
 class FlameBossConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -46,11 +70,10 @@ class FlameBossConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "host_required"
                 return self.async_show_form(step_id="user", data_schema=self._schema(user_input), errors=errors)
 
-            try:
-                await async_test_connection(host, port)
-            except (aiomqtt.MqttError, TimeoutError, OSError) as err:
-                _LOGGER.debug("Cannot connect to MQTT broker %s:%s: %s", host, port, err)
-                errors["base"] = "cannot_connect"
+            username = (user_input.get(CONF_MQTT_USERNAME) or "").strip()
+            password = user_input.get(CONF_MQTT_PASSWORD) or ""
+            if error := await _async_broker_error(host, port, username, password):
+                errors["base"] = error
                 return self.async_show_form(step_id="user", data_schema=self._schema(user_input), errors=errors)
 
             await self.async_set_unique_id(f"{host}:{port}")
@@ -61,9 +84,63 @@ class FlameBossConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_MQTT_PORT: port,
                 CONF_DEVICE_IDS: _parse_device_ids(user_input.get(CONF_DEVICE_IDS, "")),
             }
+            if username:
+                data[CONF_MQTT_USERNAME] = username
+                data[CONF_MQTT_PASSWORD] = password
             return self.async_create_entry(title=f"Flame Boss ({host})", data=data)
 
         return self.async_show_form(step_id="user", data_schema=self._schema(), errors=errors)
+
+    async def async_step_reconfigure(self, user_input: dict | None = None) -> ConfigFlowResult:
+        """Change the broker address or login of an existing entry."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+        current = entry.data
+
+        if user_input is not None:
+            host = (user_input.get(CONF_MQTT_HOST) or "").strip()
+            port = int(user_input.get(CONF_MQTT_PORT) or DEFAULT_MQTT_PORT)
+            username = (user_input.get(CONF_MQTT_USERNAME) or "").strip()
+            password = user_input.get(CONF_MQTT_PASSWORD) or ""
+            # A blank password keeps the saved one for the same user.
+            if username and not password and username == current.get(CONF_MQTT_USERNAME):
+                password = current.get(CONF_MQTT_PASSWORD, "")
+
+            if not host:
+                errors["base"] = "host_required"
+            elif error := await _async_broker_error(host, port, username, password):
+                errors["base"] = error
+            else:
+                unique_id = f"{host}:{port}"
+                if unique_id != entry.unique_id:
+                    # Moving to a broker another entry already uses must not merge them.
+                    await self.async_set_unique_id(unique_id)
+                    self._abort_if_unique_id_configured()
+                return self.async_update_reload_and_abort(
+                    entry,
+                    unique_id=unique_id,
+                    title=f"Flame Boss ({host})",
+                    data_updates={
+                        CONF_MQTT_HOST: host,
+                        CONF_MQTT_PORT: port,
+                        CONF_MQTT_USERNAME: username,
+                        CONF_MQTT_PASSWORD: password if username else "",
+                    },
+                )
+
+        values = user_input or current
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_MQTT_HOST, default=values.get(CONF_MQTT_HOST, "")): str,
+                vol.Required(CONF_MQTT_PORT, default=values.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT)): int,
+                vol.Optional(
+                    CONF_MQTT_USERNAME,
+                    description={"suggested_value": values.get(CONF_MQTT_USERNAME, "")},
+                ): str,
+                vol.Optional(CONF_MQTT_PASSWORD): _PASSWORD_SELECTOR,
+            }
+        )
+        return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
 
     @staticmethod
     @callback
@@ -79,6 +156,11 @@ class FlameBossConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {
                 vol.Required(CONF_MQTT_HOST, default=user_input.get(CONF_MQTT_HOST, DEFAULT_MQTT_HOST)): str,
                 vol.Required(CONF_MQTT_PORT, default=user_input.get(CONF_MQTT_PORT, DEFAULT_MQTT_PORT)): int,
+                vol.Optional(
+                    CONF_MQTT_USERNAME,
+                    description={"suggested_value": user_input.get(CONF_MQTT_USERNAME, "")},
+                ): str,
+                vol.Optional(CONF_MQTT_PASSWORD): _PASSWORD_SELECTOR,
                 vol.Optional(CONF_DEVICE_IDS, default=user_input.get(CONF_DEVICE_IDS, "")): str,
             }
         )

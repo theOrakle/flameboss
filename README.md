@@ -61,6 +61,8 @@ There is a config flow for this integration. After installing the custom compone
 3. Search for **Flameboss** and click on it
 4. You will be guided through the rest of the setup process via the config flow
 
+If your MQTT broker requires a login, enter the username and password during setup. To add or change them later, or to move to another broker, open the integration under **Settings** → **Devices & services**, click the three-dot menu (⋮) next to the entry and choose **Reconfigure**. TLS connections are not supported.
+
 # Updating
 
 New versions show up under **Settings** → **Updates**. Install the update and restart Home Assistant.

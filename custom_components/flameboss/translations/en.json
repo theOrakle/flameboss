@@ -2,21 +2,35 @@
   "config": {
     "error": {
       "host_required": "MQTT host is required.",
-      "cannot_connect": "Could not connect to the MQTT broker. Check the host and port."
+      "cannot_connect": "Could not connect to the MQTT broker. Check the host and port.",
+      "invalid_auth": "The MQTT broker rejected the login. Check the username and password."
     },
     "step": {
       "user": {
         "data": {
           "device_ids": "Device IDs (comma-separated, optional)",
           "mqtt_host": "MQTT host",
-          "mqtt_port": "MQTT port"
+          "mqtt_port": "MQTT port",
+          "mqtt_username": "MQTT username (optional)",
+          "mqtt_password": "MQTT password (optional)"
         },
-        "description": "Enter your local MQTT broker host and port. Flame Boss controllers publish on topics like flameboss/DEVICE_ID/send/data.",
+        "description": "Enter your local MQTT broker host and port, plus a username and password if the broker requires them. Flame Boss controllers publish on topics like flameboss/DEVICE_ID/send/data.",
         "title": "Connect to Flame Boss local MQTT"
+      },
+      "reconfigure": {
+        "title": "Update MQTT broker",
+        "description": "Change the broker address or login. Leave the password blank to keep the saved one; clear the username to connect without a login.",
+        "data": {
+          "mqtt_host": "MQTT host",
+          "mqtt_port": "MQTT port",
+          "mqtt_username": "MQTT username (optional)",
+          "mqtt_password": "MQTT password (optional)"
+        }
       }
     },
     "abort": {
-      "already_configured": "This MQTT broker is already configured."
+      "already_configured": "This MQTT broker is already configured.",
+      "reconfigure_successful": "Broker settings updated."
     }
   },
   "options": {
